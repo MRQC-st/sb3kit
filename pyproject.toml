@@ -1,0 +1,52 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sb3kit"
+version = "0.1.0"
+description = "Zero-dependency Scratch 3.0 (.sb3) CLI, Python DSL, decompiler, validator, auto-fixer, and AI agent skill."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+authors = [{ name = "sb3kit contributors" }]
+keywords = [
+    "scratch",
+    "scratch3",
+    "sb3",
+    "ai-agent",
+    "llm",
+    "cli",
+    "decompiler",
+    "validator",
+    "education",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Education",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Education",
+    "Topic :: Games/Entertainment",
+    "Topic :: Software Development :: Code Generators",
+]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+sb3 = "sb3kit.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/MRQC-st/sb3kit"
+Repository = "https://github.com/MRQC-st/sb3kit"
+Issues = "https://github.com/MRQC-st/sb3kit/issues"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["sb3kit*"]

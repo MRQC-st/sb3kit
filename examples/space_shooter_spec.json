@@ -1,0 +1,130 @@
+{
+  "stage": {
+    "backdrop": "space",
+    "backdrops": [
+      {
+        "preset": "gameover",
+        "name": "gameover",
+        "color": "#090B1A",
+        "accent": "#F43F5E",
+        "label": "GAME OVER",
+        "subtitle": "Click Green Flag to Restart"
+      }
+    ],
+    "sounds": ["gameover"],
+    "scripts": [
+      [
+        ["when_flag_clicked"],
+        ["call", "init_game", 3],
+        ["switch_backdrop", "space"]
+      ],
+      [
+        ["define", "init_game", ["starting_lives"], true],
+        ["set_var", "score", 0],
+        ["set_var", "lives", {"arg": "starting_lives"}],
+        ["set_var", "state", 1]
+      ],
+      [
+        ["when_broadcast", "game_over"],
+        ["if_", ["eq", {"var": "state"}, 1], [
+          ["set_var", "state", 2],
+          ["switch_backdrop", "gameover"],
+          ["play_sound_until_done", "gameover"],
+          ["stop", "all"]
+        ]]
+      ]
+    ]
+  },
+  "variables": [
+    {"name": "score", "value": 0, "show": true},
+    {"name": "lives", "value": 3, "show": true},
+    {"name": "state", "value": 1, "show": false}
+  ],
+  "broadcasts": ["game_over"],
+  "sprites": [
+    {
+      "name": "Rocket",
+      "costume": "rocket",
+      "x": 0,
+      "y": -130,
+      "size": 75,
+      "direction": 0,
+      "rotation_style": "don't rotate",
+      "sounds": ["laser"],
+      "scripts": [
+        [
+          ["when_flag_clicked"],
+          ["go_to", 0, -130],
+          ["show"],
+          ["forever", [
+            ["if_", ["key_pressed", "left arrow"], ["change_x", -8]],
+            ["if_", ["key_pressed", "right arrow"], ["change_x", 8]],
+            ["if_", ["lt", ["x_pos"], -210], ["set_x", -210]],
+            ["if_", ["gt", ["x_pos"], 210], ["set_x", 210]],
+            ["if_", ["key_pressed", "space"], [
+              ["start_sound", "laser"],
+              ["create_clone", "Laser"],
+              ["wait", 0.2]
+            ]]
+          ]]
+        ]
+      ]
+    },
+    {
+      "name": "Laser",
+      "costume": "circle",
+      "costume_color": "#38BDF8",
+      "costume_size": 16,
+      "visible": false,
+      "rotation_style": "don't rotate",
+      "scripts": [
+        [["when_flag_clicked"], ["hide"]],
+        [
+          ["when_clone_starts"],
+          ["go_to_target", "Rocket"],
+          ["show"],
+          ["repeat_until", ["or_", ["gt", ["y_pos"], 175], ["touching", "Meteor"]], [
+            ["change_y", 14]
+          ]],
+          ["delete_clone"]
+        ]
+      ]
+    },
+    {
+      "name": "Meteor",
+      "costume": "star",
+      "costume_color": "#F97316",
+      "costume_size": 52,
+      "visible": false,
+      "sounds": ["coin", "hit"],
+      "scripts": [
+        [
+          ["when_flag_clicked"],
+          ["hide"],
+          ["forever", [
+            ["create_clone", "_myself_"],
+            ["wait", ["random", 0.8, 1.5]]
+          ]]
+        ],
+        [
+          ["when_clone_starts"],
+          ["go_to", ["random", -200, 200], 175],
+          ["show"],
+          ["repeat_until", ["or_", ["touching", "Laser"], ["or_", ["touching", "Rocket"], ["lt", ["y_pos"], -175]]], [
+            ["change_y", -5]
+          ]],
+          ["if_", ["touching", "Laser"], [
+            ["start_sound", "coin"],
+            ["change_var", "score", 1]
+          ]],
+          ["if_", ["or_", ["touching", "Rocket"], ["lt", ["y_pos"], -175]], [
+            ["start_sound", "hit"],
+            ["change_var", "lives", -1],
+            ["if_", ["lte", {"var": "lives"}, 0], ["broadcast", "game_over"]]
+          ]],
+          ["delete_clone"]
+        ]
+      ]
+    }
+  ]
+}
