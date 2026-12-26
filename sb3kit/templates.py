@@ -46,6 +46,7 @@ def _catcher() -> ScratchProject:
     score = p.add_var("得分", 0, show=True)
     lives = p.add_var("生命", 3, show=True)
     speed = p.add_var("下落速度", 4, show=True)
+    state = p.add_var("游戏状态", 1, show=False)  # 1=进行中, 0=已结束
     gameover_bc = "游戏结束"
 
     p.stage.add_backdrop_preset("gameover", name="gameover", label="游戏结束", subtitle="点击绿旗重新开始")
@@ -56,29 +57,35 @@ def _catcher() -> ScratchProject:
         B.set_var(score, 0),
         B.set_var(lives, 3),
         B.set_var(speed, 4),
+        B.set_var(state, 1),
         B.forever(
             B.wait(3),
-            B.if_(B.lt(speed, 12), B.change_var(speed, 1)),
+            B.if_(B.and_(B.eq(state, 1), B.lt(speed, 12)), B.change_var(speed, 1)),
         ),
     )
     p.stage.add_script(
         B.when_broadcast(gameover_bc),
+        B.set_var(state, 0),
         B.switch_backdrop("gameover"),
         B.play_sound_until_done("gameover"),
         B.stop("all"),
     )
 
-    basket = p.add_sprite("篮子", x=0, y=-135, size=100, rotation_style="don't rotate", costume="basket", costume_color="#8D6E63", costume_label="")
-    basket.add_sound_preset("coin", "coin")
+    basket = p.add_sprite("篮子", x=0, y=-132, size=95, rotation_style="don't rotate", costume="basket", costume_color="#C68642", costume_label="")
     basket.add_script(
         B.when_flag_clicked(),
-        B.go_to(0, -135),
+        B.go_to(0, -132),
         B.show(),
         B.forever(
-            B.if_(B.key_pressed("left arrow"), B.change_x(-10)),
-            B.if_(B.key_pressed("right arrow"), B.change_x(10)),
+            B.if_(B.or_(B.key_pressed("left arrow"), B.key_pressed("a")), B.change_x(-10)),
+            B.if_(B.or_(B.key_pressed("right arrow"), B.key_pressed("d")), B.change_x(10)),
             B.if_on_edge_bounce(),
         ),
+    )
+    basket.add_script(
+        B.when_broadcast(gameover_bc),
+        B.hide(),
+        B.stop("other scripts in sprite"),
     )
 
     fruit = p.add_sprite("水果", x=0, y=160, size=75, visible=False, costume="apple")
@@ -88,8 +95,9 @@ def _catcher() -> ScratchProject:
     fruit.add_script(
         B.when_flag_clicked(),
         B.hide(),
+        B.wait(0.2),
         B.forever(
-            B.create_clone("_myself_"),
+            B.if_(B.eq(state, 1), B.create_clone("_myself_")),
             B.wait(1.0),
         ),
     )
@@ -99,18 +107,27 @@ def _catcher() -> ScratchProject:
         B.go_to(B.random(-200, 200), 170),
         B.show(),
         B.repeat_until(
-            B.or_(B.touching("篮子"), B.lt(B.y_pos(), -170)),
+            B.or_(B.or_(B.touching("篮子"), B.lt(B.y_pos(), -135)), B.neq(state, 1)),
             B.change_y(B.sub(0, speed)),
         ),
-        B.if_else(
-            B.touching("篮子"),
-            [B.start_sound("catch"), B.change_var(score, 1)],
-            [
-                B.start_sound("miss"),
-                B.change_var(lives, -1),
-                B.if_(B.lte(lives, 0), B.broadcast(gameover_bc)),
-            ],
+        B.if_(
+            B.eq(state, 1),
+            B.if_else(
+                B.touching("篮子"),
+                [B.start_sound("catch"), B.change_var(score, 1)],
+                [
+                    B.start_sound("miss"),
+                    B.change_var(lives, -1),
+                    B.if_(B.lte(lives, 0), B.set_var(state, 0), B.broadcast(gameover_bc)),
+                ],
+            ),
         ),
+        B.delete_clone(),
+    )
+    fruit.add_script(
+        B.when_broadcast(gameover_bc),
+        B.hide(),
+        B.stop("other scripts in sprite"),
         B.delete_clone(),
     )
     p.auto_layout()
@@ -118,7 +135,7 @@ def _catcher() -> ScratchProject:
 
 
 def _flappy() -> ScratchProject:
-    """Flappy Bird 三种状态：准备(0) / 进行(1) / 结束(2)，重力跳跃，随机管道克隆。"""
+    """Flappy Bird 三种状态：准备(0) / 进行(1) / 结束(2)，重力跳跃，边沿触发防长按，随机管道克隆。"""
     p = ScratchProject.new(backdrop="sky")
     state = p.add_var("状态", 0, show=False)
     score = p.add_var("得分", 0, show=True)
@@ -141,36 +158,52 @@ def _flappy() -> ScratchProject:
     )
 
     bird = p.add_sprite("小鸟", x=-120, y=0, size=70, costume="bird", rotation_style="don't rotate")
+    flap_lock = bird.add_var("空格已按", 0, show=False)
     bird.add_sound_preset("jump", "jump")
     bird.add_sound_preset("hit", "hit")
     bird.add_script(
         B.when_flag_clicked(),
+        B.set_var(flap_lock, 0),
         B.go_to(-120, 0),
         B.show(),
         B.say("按空格开始！"),
         B.wait_until(B.key_pressed("space")),
         B.say(""),
+        B.set_var(flap_lock, 1),
         B.set_var(state, 1),
-        B.set_var(vy, 8),
+        B.set_var(vy, 7.5),
         B.start_sound("jump"),
         B.forever(
             B.if_(
                 B.eq(state, 1),
-                B.change_var(vy, -0.7),
+                B.change_var(vy, -0.65),
                 B.change_y(vy),
-                B.if_(
+                B.if_else(
                     B.key_pressed("space"),
-                    B.set_var(vy, 8),
-                    B.start_sound("jump"),
+                    [
+                        B.if_(
+                            B.eq(flap_lock, 0),
+                            B.set_var(flap_lock, 1),
+                            B.set_var(vy, 7.5),
+                            B.start_sound("jump"),
+                        ),
+                    ],
+                    [B.set_var(flap_lock, 0)],
                 ),
                 B.if_(
-                    B.or_(B.touching("管道"), B.or_(B.gt(B.y_pos(), 175), B.lt(B.y_pos(), -175))),
+                    B.or_(B.touching("管道"), B.or_(B.gt(B.y_pos(), 165), B.lt(B.y_pos(), -112))),
                     B.start_sound("hit"),
+                    B.hide(),
                     B.broadcast("游戏结束"),
                     B.stop("this script"),
                 ),
             ),
         ),
+    )
+    bird.add_script(
+        B.when_broadcast("游戏结束"),
+        B.say(""),
+        B.hide(),
     )
 
     pipe = p.add_sprite("管道", x=240, y=0, size=100, visible=False, costume="pipe")
@@ -186,7 +219,7 @@ def _flappy() -> ScratchProject:
     )
     pipe.add_script(
         B.when_clone_starts(),
-        B.go_to(250, B.random(-70, 70)),
+        B.go_to(250, B.random(-45, 75)),
         B.show(),
         B.repeat_until(
             B.or_(B.lt(B.x_pos(), -200), B.neq(state, 1)),
@@ -197,6 +230,12 @@ def _flappy() -> ScratchProject:
             B.change_var(score, 1),
             B.start_sound("point"),
         ),
+        B.delete_clone(),
+    )
+    pipe.add_script(
+        B.when_broadcast("游戏结束"),
+        B.hide(),
+        B.stop("other scripts in sprite"),
         B.delete_clone(),
     )
     p.auto_layout()
@@ -225,8 +264,8 @@ def _whack() -> ScratchProject:
             B.if_(B.gt(interval, 0.45), B.change_var(interval, -0.03)),
         ),
         B.switch_backdrop("gameover"),
-        B.play_sound_until_done("win"),
         B.broadcast("时间到"),
+        B.play_sound_until_done("win"),
         B.stop("all"),
     )
 
@@ -235,6 +274,7 @@ def _whack() -> ScratchProject:
     mole.add_script(
         B.when_flag_clicked(),
         B.hide(),
+        B.wait(0.2),
         B.forever(
             B.create_clone("_myself_"),
             B.wait(interval),
@@ -253,12 +293,18 @@ def _whack() -> ScratchProject:
         B.change_var(score, 1),
         B.delete_clone(),
     )
+    mole.add_script(
+        B.when_broadcast("时间到"),
+        B.hide(),
+        B.stop("other scripts in sprite"),
+        B.delete_clone(),
+    )
     p.auto_layout()
     return p
 
 
 def _starfish() -> ScratchProject:
-    """抓海星：海底场景、方向键操控小猫/潜水员抓海星、避开鲨鱼、倒计时记分。"""
+    """抓海星：海底场景、方向键操控小鱼抓海星、避开鲨鱼、倒计时记分（最低 0 分）。"""
     p = ScratchProject.new(backdrop="underwater")
     score = p.add_var("得分", 0, show=True)
     best = p.add_var("最高分", 0, show=True)
@@ -278,6 +324,7 @@ def _starfish() -> ScratchProject:
         ),
         B.if_(B.gt(score, best), B.set_var(best, score)),
         B.switch_backdrop("gameover"),
+        B.broadcast("游戏结束"),
         B.play_sound_until_done("win"),
         B.stop("all"),
     )
@@ -288,6 +335,7 @@ def _starfish() -> ScratchProject:
         B.when_flag_clicked(),
         B.go_to(-120, 0),
         B.set_rotation_style("left-right"),
+        B.show(),
         B.start_sound("splash"),
         B.forever(
             B.if_(B.key_pressed("up arrow"), B.change_y(7)),
@@ -297,17 +345,27 @@ def _starfish() -> ScratchProject:
             B.if_on_edge_bounce(),
         ),
     )
+    player.add_script(
+        B.when_broadcast("游戏结束"),
+        B.hide(),
+        B.stop("other scripts in sprite"),
+    )
 
     starfish = p.add_sprite("海星", x=80, y=50, size=70, visible=False, costume="starfish")
     starfish.add_sound_preset("coin", "coin")
     starfish.add_script(
         B.when_flag_clicked(),
         B.hide(),
+        B.wait(0.05),
         B.repeat(4, B.create_clone("_myself_")),
     )
     starfish.add_script(
         B.when_clone_starts(),
         B.go_to(B.random(-200, 200), B.random(-130, 120)),
+        B.repeat_until(
+            B.gt(B.distance_to("小鱼"), 80),
+            B.go_to(B.random(-200, 200), B.random(-130, 120)),
+        ),
         B.show(),
         B.forever(
             B.if_(
@@ -316,11 +374,17 @@ def _starfish() -> ScratchProject:
                 B.change_var(score, 1),
                 B.go_to(B.random(-200, 200), B.random(-130, 120)),
                 B.repeat_until(
-                    B.not_(B.touching("小鱼")),
+                    B.gt(B.distance_to("小鱼"), 80),
                     B.go_to(B.random(-200, 200), B.random(-130, 120)),
                 ),
             ),
         ),
+    )
+    starfish.add_script(
+        B.when_broadcast("游戏结束"),
+        B.hide(),
+        B.stop("other scripts in sprite"),
+        B.delete_clone(),
     )
 
     shark = p.add_sprite("鲨鱼", x=160, y=-80, size=80, costume="shark", rotation_style="left-right")
@@ -329,70 +393,162 @@ def _starfish() -> ScratchProject:
         B.when_flag_clicked(),
         B.go_to(160, -80),
         B.point_in_dir(-90),
+        B.show(),
         B.forever(
             B.move(4),
             B.if_on_edge_bounce(),
             B.if_(
                 B.touching("小鱼"),
                 B.start_sound("hit"),
-                B.change_var(score, -1),
+                B.if_(B.gt(score, 0), B.change_var(score, -1)),
                 B.wait(0.8),
             ),
         ),
+    )
+    shark.add_script(
+        B.when_broadcast("游戏结束"),
+        B.hide(),
+        B.stop("other scripts in sprite"),
     )
     p.auto_layout()
     return p
 
 
+MAZE_COLS = 8
+MAZE_ROWS = 6
+MAZE_START = (0, 5)
+MAZE_GOAL = (7, 0)
+# Spanning tree of all 48 cells: 29-cell main path + 7 dead-end branches (47 undirected edges)
+MAZE_OPEN_EDGES: tuple[tuple[tuple[int, int], tuple[int, int]], ...] = (
+    # Main winding route: (0,5) -> (7,0) (28 edges)
+    ((0, 5), (0, 4)), ((0, 4), (0, 3)), ((0, 3), (1, 3)), ((1, 3), (2, 3)),
+    ((2, 3), (2, 4)), ((2, 4), (2, 5)), ((2, 5), (3, 5)), ((3, 5), (4, 5)),
+    ((4, 5), (4, 4)), ((4, 4), (4, 3)), ((4, 3), (4, 2)), ((4, 2), (3, 2)),
+    ((3, 2), (2, 2)), ((2, 2), (1, 2)), ((1, 2), (1, 1)), ((1, 1), (2, 1)),
+    ((2, 1), (3, 1)), ((3, 1), (3, 0)), ((3, 0), (4, 0)), ((4, 0), (5, 0)),
+    ((5, 0), (5, 1)), ((5, 1), (5, 2)), ((5, 2), (5, 3)), ((5, 3), (6, 3)),
+    ((6, 3), (6, 2)), ((6, 2), (6, 1)), ((6, 1), (7, 1)), ((7, 1), (7, 0)),
+    # Dead-end branches (19 edges)
+    ((0, 5), (1, 5)), ((1, 5), (1, 4)),
+    ((0, 3), (0, 2)), ((0, 2), (0, 1)), ((0, 1), (0, 0)), ((0, 0), (1, 0)), ((1, 0), (2, 0)),
+    ((2, 3), (3, 3)), ((3, 3), (3, 4)),
+    ((3, 1), (4, 1)),
+    ((4, 5), (5, 5)), ((5, 5), (6, 5)), ((6, 5), (7, 5)), ((7, 5), (7, 4)), ((7, 4), (6, 4)), ((6, 4), (5, 4)),
+    ((6, 3), (7, 3)), ((7, 3), (7, 2)),
+    ((5, 0), (6, 0)),
+)
+
+
+def _maze_cell_center(col: int, row: int, left: int = 16, top: int = 40, cell_w: int = 56, cell_h: int = 52) -> tuple[int, int]:
+    sx = left + col * cell_w + cell_w // 2
+    sy = top + row * cell_h + cell_h // 2
+    return sx - 240, 180 - sy
+
+
+def _build_maze_svg(left: int = 16, top: int = 40, cell_w: int = 56, cell_h: int = 52, wall_t: int = 6) -> str:
+    """Build a 480x360 walls-only SVG from MAZE_OPEN_EDGES (no floor rect so collisions match walls only)."""
+    open_set = {frozenset(e) for e in MAZE_OPEN_EDGES}
+    half = wall_t // 2
+    w_px = MAZE_COLS * cell_w
+    h_px = MAZE_ROWS * cell_h
+    rects: list[str] = [
+        # Outer perimeter walls
+        f'<rect x="{left - half}" y="{top - half}" width="{w_px + wall_t}" height="{wall_t}" fill="#334155" stroke="#0F172A" stroke-width="1"/>',
+        f'<rect x="{left - half}" y="{top + h_px - half}" width="{w_px + wall_t}" height="{wall_t}" fill="#334155" stroke="#0F172A" stroke-width="1"/>',
+        f'<rect x="{left - half}" y="{top - half}" width="{wall_t}" height="{h_px + wall_t}" fill="#334155" stroke="#0F172A" stroke-width="1"/>',
+        f'<rect x="{left + w_px - half}" y="{top - half}" width="{wall_t}" height="{h_px + wall_t}" fill="#334155" stroke="#0F172A" stroke-width="1"/>',
+    ]
+    # Closed vertical internal walls
+    for r in range(MAZE_ROWS):
+        for c in range(MAZE_COLS - 1):
+            if frozenset(((c, r), (c + 1, r))) not in open_set:
+                x = left + (c + 1) * cell_w - half
+                y = top + r * cell_h - half
+                rects.append(
+                    f'<rect x="{x}" y="{y}" width="{wall_t}" height="{cell_h + wall_t}" fill="#334155" stroke="#0F172A" stroke-width="1"/>'
+                )
+    # Closed horizontal internal walls
+    for r in range(MAZE_ROWS - 1):
+        for c in range(MAZE_COLS):
+            if frozenset(((c, r), (c, r + 1))) not in open_set:
+                x = left + c * cell_w - half
+                y = top + (r + 1) * cell_h - half
+                rects.append(
+                    f'<rect x="{x}" y="{y}" width="{cell_w + wall_t}" height="{wall_t}" fill="#334155" stroke="#0F172A" stroke-width="1"/>'
+                )
+    return (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="360" viewBox="0 0 480 360">'
+        + "".join(rects)
+        + "</svg>"
+    )
+
+
 def _maze() -> ScratchProject:
-    """迷宫：方向键移动，碰到终点星星胜利。"""
+    """迷宫：8×6 真实生成树迷宫，方向键或 WASD 移动穿越岔路与死胡同，碰到终点星星胜利。"""
     p = ScratchProject.new(backdrop="grid")
-    status = p.add_var("状态", "进行中", show=True)
+    status = p.add_var("状态", "进行中", show=True, x=16, y=4)
+    win_bc = "通关"
+    start_x, start_y = _maze_cell_center(*MAZE_START)
+    goal_x, goal_y = _maze_cell_center(*MAZE_GOAL)
+
     p.stage.add_backdrop_preset("gameover", name="win_bg", color="#064E3B", accent="#34D399", label="恭喜通关！", subtitle="点击绿旗再玩一次")
     p.stage.add_sound_preset("win", "win")
-
-    hero = p.add_sprite("探险家", x=-180, y=-120, size=60, costume="rocket", rotation_style="don't rotate")
-    hero.add_sound_preset("win", "win")
-    hero.add_script(
+    p.stage.add_script(
         B.when_flag_clicked(),
         B.switch_backdrop("grid"),
         B.set_var(status, "进行中"),
-        B.go_to(-180, -120),
+    )
+    p.stage.add_script(
+        B.when_broadcast(win_bc),
+        B.set_var(status, "通关！"),
+        B.switch_backdrop("win_bg"),
+        B.play_sound_until_done("win"),
+        B.stop("all"),
+    )
+
+    hero = p.add_sprite("探险家", x=start_x, y=start_y, size=40, costume="rocket", rotation_style="don't rotate")
+    hero.add_script(
+        B.when_flag_clicked(),
+        B.go_to(start_x, start_y),
         B.show(),
         B.forever(
-            B.if_(B.key_pressed("up arrow"), B.change_y(6), B.if_(B.touching("墙壁"), B.change_y(-6))),
-            B.if_(B.key_pressed("down arrow"), B.change_y(-6), B.if_(B.touching("墙壁"), B.change_y(6))),
-            B.if_(B.key_pressed("left arrow"), B.change_x(-6), B.if_(B.touching("墙壁"), B.change_x(6))),
-            B.if_(B.key_pressed("right arrow"), B.change_x(6), B.if_(B.touching("墙壁"), B.change_x(-6))),
+            B.if_(B.or_(B.key_pressed("up arrow"), B.key_pressed("w")), B.change_y(5), B.if_(B.touching("墙壁"), B.change_y(-5))),
+            B.if_(B.or_(B.key_pressed("down arrow"), B.key_pressed("s")), B.change_y(-5), B.if_(B.touching("墙壁"), B.change_y(5))),
+            B.if_(B.or_(B.key_pressed("left arrow"), B.key_pressed("a")), B.change_x(-5), B.if_(B.touching("墙壁"), B.change_x(5))),
+            B.if_(B.or_(B.key_pressed("right arrow"), B.key_pressed("d")), B.change_x(5), B.if_(B.touching("墙壁"), B.change_x(-5))),
             B.if_on_edge_bounce(),
             B.if_(
                 B.touching("终点"),
-                B.set_var(status, "通关！"),
-                B.switch_backdrop("win_bg"),
-                B.play_sound_until_done("win"),
-                B.stop("all"),
+                B.hide(),
+                B.broadcast(win_bc),
+                B.stop("this script"),
             ),
         ),
     )
-
-    wall = p.add_sprite("墙壁", x=-20, y=0, size=100, costume="rect", costume_color="#334155")
-    wall.data["costumes"] = []
-    wall.add_costume_svg(
-        "maze_wall",
-        '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="240" viewBox="0 0 24 240">'
-        '<rect width="24" height="240" rx="6" fill="#334155" stroke="#0F172A" stroke-width="2"/></svg>',
-        12,
-        120,
+    hero.add_script(
+        B.when_broadcast(win_bc),
+        B.hide(),
+        B.stop("other scripts in sprite"),
     )
-    wall.add_script(B.when_flag_clicked(), B.switch_costume("maze_wall"), B.go_to(-20, 0), B.show())
+
+    wall = p.add_sprite("墙壁", x=0, y=0, size=100, costume="rect", costume_color="#334155")
+    wall.data["costumes"] = []
+    wall.add_costume_svg("maze_wall", _build_maze_svg(), 240, 180)
+    wall.add_script(B.when_flag_clicked(), B.switch_costume("maze_wall"), B.go_to(0, 0), B.show())
+    wall.add_script(B.when_broadcast(win_bc), B.hide())
     p.prune_unused_assets()
 
-    goal = p.add_sprite("终点", x=180, y=120, size=85, costume="star")
+    goal = p.add_sprite("终点", x=goal_x, y=goal_y, size=50, costume="star")
     goal.add_script(
         B.when_flag_clicked(),
-        B.go_to(180, 120),
+        B.go_to(goal_x, goal_y),
         B.show(),
         B.forever(B.turn_right(3)),
+    )
+    goal.add_script(
+        B.when_broadcast(win_bc),
+        B.hide(),
+        B.stop("other scripts in sprite"),
     )
     p.auto_layout()
     return p

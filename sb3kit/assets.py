@@ -223,7 +223,7 @@ def make_sprite_svg(
         )
         return _svg_wrap(w, h, body), w / 2, h / 2
 
-    if p in ("rect", "paddle", "basket"):
+    if p in ("rect", "paddle"):
         w = width or int(size * 1.6)
         h = height or int(size * 0.45)
         c = color or "#8D6E63"
@@ -231,6 +231,42 @@ def make_sprite_svg(
         body = f'<rect x="2" y="2" width="{w-4}" height="{h-4}" rx="{min(w,h)*0.2}" fill="{c}" stroke="{ac}" stroke-width="3"/>'
         if label:
             body += f'<text x="{w/2}" y="{h/2+5}" text-anchor="middle" font-family="sans-serif" font-size="{max(10, int(h*0.45))}" font-weight="bold" fill="#FFFFFF">{_esc(label)}</text>'
+        return _svg_wrap(w, h, body), w / 2, h / 2
+
+    if p == "basket":
+        w = width or int(size * 1.6)
+        h = height or int(size * 0.85)
+        c = _esc(color or "#B87333")
+        ac = _esc(accent or "#5D4037")
+        rim_fill = _esc("#D4955A")
+        hi = "#F3D2A6"
+        rim_h = max(8, int(h * 0.22))
+        top_y = max(4, int(h * 0.14))
+        bot_y = h - 3
+        top_lx, top_rx = w * 0.08, w * 0.92
+        bot_lx, bot_rx = w * 0.18, w * 0.82
+        rim_lx, rim_rx = w * 0.04, w * 0.96
+        mid1_y = top_y + (bot_y - top_y) * 0.36
+        mid2_y = top_y + (bot_y - top_y) * 0.68
+        body = (
+            f'<path d="M{top_lx:.1f},{top_y:.1f} L{top_rx:.1f},{top_y:.1f} '
+            f'L{bot_rx:.1f},{bot_y - 4:.1f} Q{bot_rx - 2:.1f},{bot_y:.1f} {bot_rx - 8:.1f},{bot_y:.1f} '
+            f'L{bot_lx + 8:.1f},{bot_y:.1f} Q{bot_lx + 2:.1f},{bot_y:.1f} {bot_lx:.1f},{bot_y - 4:.1f} Z" '
+            f'fill="{c}" stroke="{ac}" stroke-width="2.5" stroke-linejoin="round"/>'
+            f'<line x1="{top_lx + (bot_lx - top_lx) * 0.36:.1f}" y1="{mid1_y:.1f}" x2="{top_rx + (bot_rx - top_rx) * 0.36:.1f}" y2="{mid1_y:.1f}" stroke="{ac}" stroke-width="1.8" opacity="0.65"/>'
+            f'<line x1="{top_lx + (bot_lx - top_lx) * 0.68:.1f}" y1="{mid2_y:.1f}" x2="{top_rx + (bot_rx - top_rx) * 0.68:.1f}" y2="{mid2_y:.1f}" stroke="{ac}" stroke-width="1.8" opacity="0.65"/>'
+            f'<line x1="{w * 0.28:.1f}" y1="{top_y + rim_h * 0.5:.1f}" x2="{w * 0.32:.1f}" y2="{bot_y - 1:.1f}" stroke="{ac}" stroke-width="1.6" opacity="0.55"/>'
+            f'<line x1="{w * 0.43:.1f}" y1="{top_y + rim_h * 0.5:.1f}" x2="{w * 0.44:.1f}" y2="{bot_y - 1:.1f}" stroke="{ac}" stroke-width="1.6" opacity="0.55"/>'
+            f'<line x1="{w * 0.57:.1f}" y1="{top_y + rim_h * 0.5:.1f}" x2="{w * 0.56:.1f}" y2="{bot_y - 1:.1f}" stroke="{ac}" stroke-width="1.6" opacity="0.55"/>'
+            f'<line x1="{w * 0.72:.1f}" y1="{top_y + rim_h * 0.5:.1f}" x2="{w * 0.68:.1f}" y2="{bot_y - 1:.1f}" stroke="{ac}" stroke-width="1.6" opacity="0.55"/>'
+            f'<path d="M{w * 0.2:.1f},{mid1_y:.1f} L{w * 0.34:.1f},{bot_y - 2:.1f} M{w * 0.36:.1f},{top_y + rim_h * 0.5:.1f} L{w * 0.5:.1f},{bot_y - 2:.1f} '
+            f'M{w * 0.52:.1f},{top_y + rim_h * 0.5:.1f} L{w * 0.66:.1f},{bot_y - 2:.1f} M{w * 0.68:.1f},{top_y + rim_h * 0.5:.1f} L{w * 0.78:.1f},{mid2_y:.1f}" '
+            f'stroke="{hi}" stroke-width="1.2" opacity="0.35" stroke-linecap="round"/>'
+            f'<rect x="{rim_lx:.1f}" y="{max(2, top_y - rim_h * 0.35):.1f}" width="{rim_rx - rim_lx:.1f}" height="{rim_h:.1f}" rx="6" fill="{rim_fill}" stroke="{ac}" stroke-width="2.5"/>'
+            f'<line x1="{rim_lx + 8:.1f}" y1="{max(2, top_y - rim_h * 0.35) + rim_h * 0.3:.1f}" x2="{rim_rx - 8:.1f}" y2="{max(2, top_y - rim_h * 0.35) + rim_h * 0.3:.1f}" stroke="{hi}" stroke-width="2" stroke-linecap="round" opacity="0.7"/>'
+        )
+        if label:
+            body += f'<text x="{w/2}" y="{(top_y + rim_h * 0.6 + bot_y) / 2 + 5:.1f}" text-anchor="middle" font-family="sans-serif" font-size="{max(10, int(h*0.28))}" font-weight="bold" fill="#FFFFFF">{_esc(label)}</text>'
         return _svg_wrap(w, h, body), w / 2, h / 2
 
     if p == "button":
@@ -248,10 +284,10 @@ def make_sprite_svg(
 
     if p == "pipe":
         w = width or 64
-        h = max(160, height or 360)
+        h = max(160, height or 520)
         c = _esc(color or "#2ECC71")
         ac = _esc(accent or "#27AE60")
-        gap = min(120, h // 2)
+        gap = min(124, h // 2)
         top_h = max(24, (h - gap) // 2)
         bot_y = top_h + gap
         body = (
@@ -295,10 +331,20 @@ def make_sprite_svg(
 
     if p == "banana":
         w = h = size
-        c = color or "#FACC15"
+        c = _esc(color or "#FACC15")
         body = (
-            f'<path d="M{w*0.2},{h*0.72} Q{w*0.55},{h*0.86} {w*0.82},{h*0.28} '
-            f'Q{w*0.68},{h*0.62} {w*0.24},{h*0.58} Z" fill="{c}" stroke="#A16207" stroke-width="2.5" stroke-linejoin="round"/>'
+            f'<path d="M{w*0.72:.1f},{h*0.14:.1f} L{w*0.80:.1f},{h*0.18:.1f} L{w*0.76:.1f},{h*0.26:.1f} L{w*0.68:.1f},{h*0.22:.1f} Z" '
+            f'fill="#78350F" stroke="#451A03" stroke-width="1.4" stroke-linejoin="round"/>'
+            f'<path d="M{w*0.72:.1f},{h*0.21:.1f} '
+            f'C{w*0.88:.1f},{h*0.44:.1f} {w*0.80:.1f},{h*0.78:.1f} {w*0.46:.1f},{h*0.86:.1f} '
+            f'C{w*0.28:.1f},{h*0.90:.1f} {w*0.14:.1f},{h*0.82:.1f} {w*0.12:.1f},{h*0.73:.1f} '
+            f'C{w*0.18:.1f},{h*0.66:.1f} {w*0.30:.1f},{h*0.66:.1f} {w*0.42:.1f},{h*0.61:.1f} '
+            f'C{w*0.58:.1f},{h*0.54:.1f} {w*0.66:.1f},{h*0.38:.1f} {w*0.65:.1f},{h*0.23:.1f} Z" '
+            f'fill="{c}" stroke="#A16207" stroke-width="2.5" stroke-linejoin="round"/>'
+            f'<path d="M{w*0.68:.1f},{h*0.30:.1f} C{w*0.78:.1f},{h*0.49:.1f} {w*0.70:.1f},{h*0.73:.1f} {w*0.44:.1f},{h*0.79:.1f} '
+            f'C{w*0.33:.1f},{h*0.81:.1f} {w*0.23:.1f},{h*0.78:.1f} {w*0.19:.1f},{h*0.74:.1f}" '
+            f'fill="none" stroke="#FEF08A" stroke-width="{max(2.0, w*0.055):.1f}" stroke-linecap="round" opacity="0.8"/>'
+            f'<circle cx="{w*0.12:.1f}" cy="{h*0.74:.1f}" r="{max(2.0, w*0.04):.1f}" fill="#78350F"/>'
         )
         return _svg_wrap(w, h, body), w / 2, h / 2
 

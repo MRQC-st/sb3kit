@@ -613,3 +613,192 @@ def test_cli_end_to_end(tmp_path):
     ext_dir = tmp_path / "extracted"
     r = _run_cmd("sb3.py", "assets", "extract", str(game), str(ext_dir))
     assert r.returncode == 0 and any(ext_dir.iterdir())
+
+
+# ---------------------------------------------------------------------------
+# 8. Template Gameplay & Asset Regression Tests
+# ---------------------------------------------------------------------------
+
+def _iter_chain(blocks: dict, start_id: str | None):
+    cur = start_id
+    while cur and cur in blocks:
+        blk = blocks[cur]
+        yield blk
+        cur = blk.get("next")
+
+
+def _literal_number(inp):
+    if isinstance(inp, list) and len(inp) >= 2 and isinstance(inp[1], list) and len(inp[1]) >= 2:
+        try:
+            return float(inp[1][1])
+        except (TypeError, ValueError):
+            return None
+    return None
+
+
+def test_templates_no_dead_broadcasts_or_unused_sounds():
+    end_broadcasts = {
+        "catcher": "游戏结束",
+        "flappy": "游戏结束",
+        "whack": "时间到",
+        "starfish": "游戏结束",
+        "maze": "通关",
+        "snake": "游戏结束",
+    }
+    for tpl in TEMPLATES:
+        p = build_template(tpl)
+        sent = set()
+        received = set()
+        targets = [p.get_target(td["name"]) for td in p.data["targets"]]
+        for t in targets:
+            blks = t.blocks
+            attached_sounds = {s["name"] for s in t.data.get("sounds", [])}
+            played_sounds = set()
+            for b in blks.values():
+                if not isinstance(b, dict):
+                    continue
+                op = b.get("opcode")
+                if op in ("event_broadcast", "event_broadcastandwait"):
+                    bc = b.get("inputs", {}).get("BROADCAST_INPUT")
+                    if isinstance(bc, list) and len(bc) >= 2 and isinstance(bc[1], list) and len(bc[1]) >= 2:
+                        sent.add(bc[1][1])
+                elif op == "event_whenbroadcastreceived":
+                    received.add(b.get("fields", {}).get("BROADCAST_OPTION", [None])[0])
+                elif op == "sound_sounds_menu":
+                    played_sounds.add(b.get("fields", {}).get("SOUND_MENU", [None])[0])
+            if tpl != "blank":
+                unused = attached_sounds - played_sounds
+                assert not unused, f"{tpl}/{t.name} has unused sounds: {unused}"
+
+        dead = sent - received
+        assert not dead, f"{tpl} has dead broadcasts with no receiver: {dead}"
+
+        if tpl in end_broadcasts:
+            end_bc = end_broadcasts[tpl]
+            assert end_bc in received, f"{tpl} missing end broadcast receiver for {end_bc}"
+            for t in targets:
+                if t.is_stage:
+                    continue
+                blks = t.blocks
+                end_hats = [
+                    b for b in blks.values()
+                    if isinstance(b, dict)
+                    and b.get("opcode") == "event_whenbroadcastreceived"
+                    and b.get("fields", {}).get("BROADCAST_OPTION", [None])[0] == end_bc
+                ]
+                if end_hats:
+                    ops = {cb.get("opcode") for h in end_hats for cb in _iter_chain(blks, h.get("next"))}
+                    assert ops & {"looks_hide", "control_delete_this_clone"}, (
+                        f"{tpl}/{t.name} receives {end_bc} without hiding or deleting clones"
+                    )
+                else:
+                    # Only hidden clone sprites that self-delete on state change (e.g. snake 蛇身) may skip the hat
+                    assert not t.data.get("visible", True), f"{tpl}/{t.name} stays visible on {end_bc}"
+                    clone_ops = {b.get("opcode") for b in blks.values() if isinstance(b, dict)}
+                    assert {"control_wait_until", "control_delete_this_clone"} <= clone_ops, (
+                        f"{tpl}/{t.name} has no end handler and does not self-delete clones"
+                    )
+
+
+def test_maze_is_real_solvable_labyrinth(tmp_path):
+    from collections import deque
+    from sb3kit.templates import MAZE_COLS, MAZE_GOAL, MAZE_OPEN_EDGES, MAZE_ROWS, MAZE_START
+
+    adj: dict[tuple[int, int], list[tuple[int, int]]] = {}
+    for a, b in MAZE_OPEN_EDGES:
+        adj.setdefault(a, []).append(b)
+        adj.setdefault(b, []).append(a)
+    assert len(MAZE_OPEN_EDGES) == MAZE_COLS * MAZE_ROWS - 1
+    dist = {MAZE_START: 0}
+    q = deque([MAZE_START])
+    while q:
+        cur = q.popleft()
+        for nxt in adj.get(cur, ()):
+            if nxt not in dist:
+                dist[nxt] = dist[cur] + 1
+                q.append(nxt)
+    assert len(dist) == MAZE_COLS * MAZE_ROWS == 48
+    assert dist[MAZE_GOAL] >= 15
+
+    out = tmp_path / "maze.sb3"
+    build_template("maze").save(out, validate=True)
+    with zipfile.ZipFile(out) as zf:
+        proj = json.loads(zf.read("project.json"))
+        wall_t = next(t for t in proj["targets"] if t["name"] == "墙壁")
+        svg = zf.read(wall_t["costumes"][0]["md5ext"]).decode("utf-8")
+    assert svg.count("<rect ") >= 20
+
+
+def test_flappy_edge_triggered_jump_ground_and_pipe():
+    p = build_template("flappy")
+    bird = p.get_target("小鸟")
+    assert any(v[0] == "空格已按" for v in bird.data.get("variables", {}).values())
+    pipe_svg, _, _ = assets.make_sprite_svg("pipe")
+    assert assets.svg_dimensions(pipe_svg)[1] >= 480
+
+    blks = bird.blocks
+    floor_thresholds = []
+    for b in blks.values():
+        if isinstance(b, dict) and b.get("opcode") == "operator_lt":
+            op1 = b.get("inputs", {}).get("OPERAND1")
+            if isinstance(op1, list) and len(op1) >= 2 and isinstance(op1[1], str) and op1[1] in blks:
+                if blks[op1[1]].get("opcode") == "motion_yposition":
+                    val = _literal_number(b.get("inputs", {}).get("OPERAND2"))
+                    if val is not None:
+                        floor_thresholds.append(val)
+    assert floor_thresholds and any(v > -125 for v in floor_thresholds), floor_thresholds
+
+
+def test_starfish_nonnegative_score_and_distance_spawn():
+    p = build_template("starfish")
+    shark = p.get_target("鲨鱼")
+    sblks = shark.blocks
+    has_zero_guard = False
+    for b in sblks.values():
+        if isinstance(b, dict) and b.get("opcode") == "operator_gt":
+            op1 = b.get("inputs", {}).get("OPERAND1")
+            is_score = (
+                isinstance(op1, list)
+                and len(op1) >= 2
+                and isinstance(op1[1], list)
+                and op1[1][0] == 12
+                and op1[1][1] == "得分"
+            )
+            if is_score and _literal_number(b.get("inputs", {}).get("OPERAND2")) == 0:
+                has_zero_guard = True
+    assert has_zero_guard
+
+    starfish = p.get_target("海星")
+    tblks = starfish.blocks
+    dist_checks = [
+        b for b in tblks.values()
+        if isinstance(b, dict) and b.get("opcode") == "sensing_distanceto"
+        and tblks.get(b.get("inputs", {}).get("DISTANCETOMENU", [None, None])[1], {})
+        .get("fields", {})
+        .get("DISTANCETOMENU", [None])[0] == "小鱼"
+    ]
+    assert len(dist_checks) >= 2
+
+
+def test_catcher_basket_banana_and_ground_miss():
+    basket_svg, _, _ = assets.make_sprite_svg("basket")
+    rect_svg, _, _ = assets.make_sprite_svg("rect")
+    assert "<path" in basket_svg.decode("utf-8") and basket_svg != rect_svg
+
+    banana_svg, _, _ = assets.make_sprite_svg("banana")
+    banana_txt = banana_svg.decode("utf-8")
+    assert banana_txt.count("<path") >= 2 and "#78350F" in banana_txt
+
+    p = build_template("catcher")
+    fruit = p.get_target("水果")
+    fblks = fruit.blocks
+    miss_thresholds = []
+    for b in fblks.values():
+        if isinstance(b, dict) and b.get("opcode") == "operator_lt":
+            op1 = b.get("inputs", {}).get("OPERAND1")
+            if isinstance(op1, list) and len(op1) >= 2 and isinstance(op1[1], str) and op1[1] in fblks:
+                if fblks[op1[1]].get("opcode") == "motion_yposition":
+                    val = _literal_number(b.get("inputs", {}).get("OPERAND2"))
+                    if val is not None:
+                        miss_thresholds.append(val)
+    assert miss_thresholds and any(v > -150 for v in miss_thresholds), miss_thresholds
