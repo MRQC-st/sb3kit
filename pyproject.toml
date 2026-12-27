@@ -50,3 +50,6 @@ Issues = "https://github.com/MRQC-st/sb3kit/issues"
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["sb3kit*"]
+
+[tool.setuptools.package-data]
+sb3kit = ["vm_runner/*.mjs", "vm_runner/package.json"]

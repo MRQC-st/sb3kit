@@ -10,6 +10,8 @@ from pathlib import Path
 from . import assets
 from .builder import compile_spec
 from .decompiler import decompile_sb3, diff_sb3, format_inspect, inspect_sb3
+from .linter import lint_sb3
+from .playtest import playtest_sb3, setup_vm_runner
 from .project import ScratchProject
 from .templates import TEMPLATES, build_template
 from .validator import fix_sb3, validate_sb3
@@ -52,6 +54,24 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("file")
     sp.add_argument("--strict", action="store_true", help="Treat warnings as failures")
     sp.add_argument("--json", action="store_true", help="Output JSON report")
+
+    # lint
+    sp = sub.add_parser("lint", help="Run pure-Python static gameplay/logic checks on an .sb3 file")
+    sp.add_argument("file")
+    sp.add_argument("--strict", action="store_true", help="Treat warnings and infos as failures")
+    sp.add_argument("--json", action="store_true", help="Output JSON report")
+    sp.add_argument("--only", default=None, help="Comma-separated rule IDs to enable")
+    sp.add_argument("--ignore", default=None, help="Comma-separated rule IDs to ignore")
+
+    # playtest
+    sp = sub.add_parser("playtest", help="Run an .sb3 headlessly in official scratch-vm (optional Node deps)")
+    sp.add_argument("file", nargs="?", default=None, help="Path to .sb3 file (omit when using --setup)")
+    sp.add_argument("--scenario", default=None, help="Path to JSON scenario file")
+    sp.add_argument("--seconds", type=float, default=3.0, help="Simulated seconds for default smoke test")
+    sp.add_argument("--screenshots", default=None, help="Directory to write 480x360 PNG screenshots")
+    sp.add_argument("--json", action="store_true", help="Output JSON report")
+    sp.add_argument("--setup", action="store_true", help="Install optional Node runtime (scratch-vm + canvas + resvg)")
+    sp.add_argument("--vm-dir", default=None, help="Custom directory for the optional Node VM runner")
 
     # fix
     sp = sub.add_parser("fix", help="Auto-repair common .sb3 schema/link/asset errors")
@@ -126,6 +146,40 @@ def main(argv: list[str] | None = None) -> int:
             if not rep.ok or (args.strict and rep.warnings):
                 return 1
             return 0
+
+        if cmd == "lint":
+            only = {r.strip() for r in args.only.split(",") if r.strip()} if args.only else None
+            ignore = {r.strip() for r in args.ignore.split(",") if r.strip()} if args.ignore else None
+            rep = lint_sb3(args.file, only=only, ignore=ignore)
+            if args.json:
+                print(json.dumps(rep.to_dict(), ensure_ascii=False, indent=2))
+            else:
+                print(rep.format_text())
+            if not rep.ok or (args.strict and (rep.warnings or rep.infos)):
+                return 1
+            return 0
+
+        if cmd == "playtest":
+            if args.setup:
+                installed = setup_vm_runner(args.vm_dir)
+                print(f"Headless Scratch VM runtime ready at: {installed}")
+                if not args.file:
+                    return 0
+            if not args.file:
+                print("Error: Provide an .sb3 file path (or pass --setup to install the optional VM runtime).", file=sys.stderr)
+                return 1
+            rep = playtest_sb3(
+                args.file,
+                scenario=args.scenario,
+                seconds=args.seconds,
+                screenshots_dir=args.screenshots,
+                vm_dir=args.vm_dir,
+            )
+            if args.json:
+                print(json.dumps(rep.to_dict(), ensure_ascii=False, indent=2))
+            else:
+                print(rep.format_text())
+            return 0 if rep.ok else 1
 
         if cmd == "fix":
             fixes, rep = fix_sb3(

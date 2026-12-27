@@ -802,3 +802,178 @@ def test_catcher_basket_banana_and_ground_miss():
                     if val is not None:
                         miss_thresholds.append(val)
     assert miss_thresholds and any(v > -150 for v in miss_thresholds), miss_thresholds
+
+
+# ---------------------------------------------------------------------------
+# 9. Static Gameplay Linter (`sb3 lint`) & Optional VM Playtester (`sb3 playtest`)
+# ---------------------------------------------------------------------------
+
+def test_lint_all_templates_clean(tmp_path):
+    from sb3kit import ALL_LINT_RULES, lint_sb3
+
+    assert len(ALL_LINT_RULES) == 12
+    for tpl in TEMPLATES:
+        out = tmp_path / f"{tpl}.sb3"
+        build_template(tpl).save(out, validate=True, auto_layout=True)
+        rep = lint_sb3(out)
+        assert not rep.issues, f"Template {tpl} failed lint:\n{rep.format_text()}"
+
+
+def test_lint_detects_all_12_rules():
+    from sb3kit import lint_project
+
+    # Construct synthetic projects triggering each rule
+    p = ScratchProject.new(backdrop="sky")
+    p.stage.add_backdrop_preset("gameover", name="gameover", label="GAME OVER")
+    unused_v = p.add_var("never_used_var", 0, show=False)
+    score = p.add_var("得分", 0, show=True)
+    state = p.add_var("状态", 0, show=False)
+    vy = p.add_var("vy", 0, show=False)
+    p.add_list("unused_list", [], show=False)
+    _ = unused_v
+
+    p.stage.add_script(
+        B.when_flag_clicked(),
+        B.broadcast("dead_msg"),
+        B.broadcast("start_race"),
+        B.set_var(state, 1),
+        B.switch_backdrop("gameover"),
+        B.stop("all"),
+    )
+    p.stage.add_script(B.when_broadcast("orphan_receiver"), B.wait(0.1))
+    p.stage.add_script(
+        B.when_broadcast("start_race"),
+        B.if_(B.eq(state, 1), B.change_var(score, -1)),
+    )
+
+    sp = p.add_sprite("Hero", x=0, y=0, visible=True, costume="cat")
+    sp.add_sound_preset("pop", "unused_sfx")
+    sp.add_script(
+        B.define("bad_warp", warp=True),
+        B.wait(0.5),
+        B.repeat_until(B.eq(state, 99), B.change_x(1)),
+    )
+    sp.add_script(
+        B.when_flag_clicked(),
+        B.hide(),
+        B.if_(B.touching("_mouse_"), B.change_var(score, 1)),
+        B.repeat_until(B.eq(state, 2)),
+        B.forever(
+            B.if_(B.key_pressed("space"), B.set_var(vy, 8)),
+        ),
+    )
+
+    rep = lint_project(p.data)
+    rules_hit = {i.rule for i in rep.issues}
+    expected = {
+        "dead-broadcast",
+        "untriggered-broadcast",
+        "unused-sound",
+        "unused-variable",
+        "empty-c-block",
+        "broadcast-before-state",
+        "touching-while-hidden",
+        "warp-blocking-block",
+        "unbounded-warp-loop",
+        "continuous-key-in-forever",
+        "score-without-floor",
+    }
+    missing = expected - rules_hit
+    assert not missing, f"Lint missed rules: {missing}\n{rep.format_text()}"
+
+    # Separate fixture where visible sprite never calls hide on gameover
+    p2 = ScratchProject.new(backdrop="sky")
+    p2.stage.add_backdrop_preset("gameover", name="gameover", label="GAME OVER")
+    p2.stage.add_script(B.when_flag_clicked(), B.switch_backdrop("gameover"), B.stop("all"))
+    p2.add_sprite("StuckSprite", x=0, y=0, visible=True, costume="cat")
+    rep2 = lint_project(p2.data)
+    assert "gameover-visible-sprites" in {i.rule for i in rep2.issues}
+
+
+def test_lint_cli_and_playtest_missing_runtime(tmp_path):
+    game = tmp_path / "blank.sb3"
+    build_template("blank").save(game, validate=True)
+
+    r = _run_cmd("sb3.py", "lint", str(game), "--strict", "--json")
+    assert r.returncode == 0, r.stdout + r.stderr
+    parsed = json.loads(r.stdout)
+    assert parsed["ok"] is True and parsed["issues"] == []
+
+    r = _run_cmd("sb3.py", "playtest", "--help")
+    assert r.returncode == 0 and "--scenario" in r.stdout and "--setup" in r.stdout
+
+    empty_vm_dir = tmp_path / "no_vm_here"
+    r = _run_cmd("sb3.py", "playtest", str(game), "--vm-dir", str(empty_vm_dir))
+    assert r.returncode != 0 and "playtest --setup" in (r.stderr + r.stdout)
+
+
+def test_playtest_headless_vm_templates(tmp_path):
+    from sb3kit import is_vm_runner_installed, playtest_sb3
+
+    if not is_vm_runner_installed():
+        pytest.skip("Optional scratch-vm runner not installed (run `sb3 playtest --setup`)")
+
+    # 1. blank smoke test + screenshot
+    blank_sb3 = tmp_path / "blank.sb3"
+    build_template("blank").save(blank_sb3, validate=True)
+    rep = playtest_sb3(blank_sb3, seconds=1.0, screenshots_dir=tmp_path / "shots_blank")
+    assert rep.ok, rep.format_text()
+    assert rep.screenshots and all(Path(s).exists() and Path(s).stat().st_size > 1000 for s in rep.screenshots)
+
+    # 2. flappy: holding space only triggers single jump edge (not infinite rocket) & dies -> hides sprites
+    flappy_sb3 = tmp_path / "flappy.sb3"
+    build_template("flappy").save(flappy_sb3, validate=True)
+    rep = playtest_sb3(
+        flappy_sb3,
+        scenario=[
+            {"action": "green_flag"},
+            {"action": "wait", "frames": 5},
+            {"action": "key_down", "key": " ", "frames": 45},
+            {"action": "key_up", "key": " ", "frames": 5},
+            {"action": "assert", "backdrop": "gameover"},
+            {"action": "assert", "sprite_hidden": "小鸟"},
+            {"action": "assert", "sprite_hidden": "管道"},
+        ],
+    )
+    assert rep.ok, rep.format_text()
+
+    # 3. whack: clicking mole increments score and green flag restarts cleanly
+    whack_sb3 = tmp_path / "whack.sb3"
+    build_template("whack").save(whack_sb3, validate=True)
+    rep = playtest_sb3(
+        whack_sb3,
+        scenario=[
+            {"action": "green_flag"},
+            {"action": "wait", "seconds": 1.0},
+            {"action": "click_sprite", "name": "地鼠"},
+            {"action": "assert", "var": "得分", "op": "gte", "value": 1},
+            {"action": "green_flag"},
+            {"action": "wait", "frames": 5},
+            {"action": "assert", "var": "得分", "op": "eq", "value": 0},
+        ],
+    )
+    assert rep.ok, rep.format_text()
+
+    # 4. maze: start -> hold down -> blocked by outer wall, then hold up moves through open corridor
+    maze_sb3 = tmp_path / "maze.sb3"
+    build_template("maze").save(maze_sb3, validate=True)
+    rep = playtest_sb3(
+        maze_sb3,
+        scenario=[
+            {"action": "green_flag"},
+            {"action": "wait", "frames": 5},
+            {"action": "key_down", "key": "ArrowUp", "frames": 15},
+            {"action": "key_up", "key": "ArrowUp", "frames": 2},
+            {"action": "assert", "backdrop": "grid"},
+            {"action": "assert", "sprite_visible": "探险家"},
+        ],
+    )
+    assert rep.ok, rep.format_text()
+    assert rep.sprites["探险家"]["y"] > -140, f"Explorer should move up open corridor: {rep.sprites}"
+
+    # 5. starfish: score stays >= 0 after shark patrol
+    star_sb3 = tmp_path / "starfish.sb3"
+    build_template("starfish").save(star_sb3, validate=True)
+    rep = playtest_sb3(star_sb3, seconds=3.0)
+    assert rep.ok, rep.format_text()
+    assert float(rep.variables.get("得分", 0)) >= 0

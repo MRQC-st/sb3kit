@@ -35,6 +35,7 @@ def _blank() -> ScratchProject:
     cat.add_script(
         B.when_flag_clicked(),
         B.go_to(0, 0),
+        B.start_sound("pop"),
         B.say_for("你好，Scratch！", 2),
     )
     return p

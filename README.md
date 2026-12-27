@@ -21,6 +21,8 @@
 | Surgical patching of existing `.sb3` (keep original art/layout) | Error-prone | ❌ | ✅ |
 | Procedural SVG costumes/backdrops & WAV sound synthesis | ❌ | ❌ | ✅ |
 | 7-layer deep validation + safe auto-fixer | ❌ | Compile-time only | ✅ |
+| Static gameplay linter (`sb3 lint`, 12 rules) | ❌ | ❌ | ✅ |
+| Optional headless `scratch-vm` playtest + PNG screenshots (`sb3 playtest`) | ❌ | ❌ | ✅ |
 | Ready-to-use AI Agent Skill (`SKILL.md`) | ❌ | ❌ | ✅ |
 
 ## Quick Start
@@ -61,6 +63,9 @@ sb3 inspect game.sb3                # Targets, monitor (x,y), sound rate & durat
 sb3 decompile game.sb3 --ids        # Readable pseudocode with block IDs for patching
 sb3 diff before.sb3 after.sb3       # Semantic diff (vars, sprites, assets, scripts)
 sb3 validate game.sb3 --strict      # 7-layer integrity check
+sb3 lint game.sb3 --strict          # 12 static gameplay/logic rules
+sb3 playtest --setup                # One-time optional Node runtime setup
+sb3 playtest game.sb3 --seconds 5 --screenshots out/
 sb3 fix broken.sb3 -o fixed.sb3 --layout
 sb3 assets search ./folder parrot   # Search reusable costumes/sounds across .sb3 files
 ```
@@ -74,7 +79,7 @@ sb3 assets search ./folder parrot   # Search reusable costumes/sounds across .sb
 | `catcher` | Fruit Catcher | Moving basket, falling fruit clones, speed ramp, lives & game-over sound |
 | `whack` | Whack-a-Mole | 30s countdown timer, random mole clones, click-to-score difficulty curve |
 | `starfish` | Catch Starfish | Underwater backdrop, arrow movement, starfish clones with anti-double-score respawn, patrolling shark |
-| `maze` | Maze | Grid backdrop, inline wall-collision rollback, rotating goal star, win sound |
+| `maze` | Maze | 8×6 spanning-tree labyrinth (48 cells, dead ends), Arrow + WASD collision rollback, rotating goal star, clean win screen |
 | `blank` | Starter | Clean sky stage + cat sprite starter |
 
 ![Snake game over screen in Scratch 3.32.1](examples/snake_gameover.png)
@@ -130,6 +135,9 @@ sb3kit/
 ├── project.py      # ScratchProject / Target, surgical patching, auto-layout, atomic validated save
 ├── decompiler.py   # `inspect` (monitor coords, dir, audio duration), `decompile`, semantic `diff`
 ├── validator.py    # 7-layer validator + safe `fix_sb3` auto-repair
+├── linter.py       # 12-rule pure-Python static gameplay/logic linter (`sb3 lint`)
+├── playtest.py     # Optional headless `scratch-vm` playtester bridge (`sb3 playtest`)
+├── vm_runner/      # Optional Node runner + software 2D SVG/PNG renderer
 ├── templates.py    # 7 playable built-in game templates
 └── cli.py          # UTF-8-safe CLI dispatcher (`sb3`)
 ```

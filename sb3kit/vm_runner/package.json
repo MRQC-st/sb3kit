@@ -1,0 +1,12 @@
+{
+  "name": "sb3kit-vm-runner",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Optional headless Scratch VM 5.x playtest runner for sb3kit",
+  "dependencies": {
+    "scratch-vm": "^5.0.300",
+    "@napi-rs/canvas": "^1.2.1",
+    "@resvg/resvg-js": "^2.6.2"
+  }
+}

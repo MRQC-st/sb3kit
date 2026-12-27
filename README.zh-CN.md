@@ -21,6 +21,8 @@
 | 手术式修改已有 `.sb3`（保留原素材/注释） | 极易改坏 | ❌ | ✅ |
 | 纯代码生成 SVG 造型/背景与 WAV 音效 | ❌ | ❌ | ✅ |
 | 7 层深度校验 + 安全自动修复 | ❌ | 仅编译期 | ✅ |
+| 静态玩法逻辑体检（`sb3 lint`，12 条规则） | ❌ | ❌ | ✅ |
+| 可选无头 `scratch-vm` 自动试玩与截图（`sb3 playtest`） | ❌ | ❌ | ✅ |
 | 内置开箱即用 AI Agent Skill（`SKILL.md`） | ❌ | ❌ | ✅ |
 
 ## 快速上手
@@ -61,6 +63,9 @@ sb3 inspect game.sb3                # 查看目标、监视器坐标、方向、
 sb3 decompile game.sb3 --ids        # 反编译为可读伪代码（带积木 ID，方便补丁）
 sb3 diff before.sb3 after.sb3       # 语义对比（变量、角色、素材、积木差异）
 sb3 validate game.sb3 --strict      # 7 层完整性校验
+sb3 lint game.sb3 --strict          # 12 条静态玩法/逻辑体检（零依赖）
+sb3 playtest --setup                # 一次性安装可选 Node 无头 VM 运行时
+sb3 playtest game.sb3 --seconds 5 --screenshots out/
 sb3 fix broken.sb3 -o fixed.sb3 --layout
 sb3 assets search ./folder parrot   # 在本地 .sb3 目录检索可复用素材
 ```
@@ -74,7 +79,7 @@ sb3 assets search ./folder parrot   # 在本地 .sb3 目录检索可复用素材
 | `catcher` | 接水果 | 移动篮子、水果克隆、速度递增、生命值与结束音效 |
 | `whack` | 打地鼠 | 30 秒倒计时、地鼠随机克隆、点击得分与难度递增 |
 | `starfish` | 抓海星 | 海底背景、方向键移动、海星克隆防连击刷新、巡逻鲨鱼 |
-| `maze` | 迷宫 | 网格背景、原地撞墙回弹、旋转终点星星、胜利音效 |
+| `maze` | 迷宫 | 8×6 生成树真迷宫（48 格、7 条死胡同分支）、方向键 + WASD 撞墙回弹、旋转终点星星与干净通关界面 |
 | `blank` | 入门 | 晴空舞台 + 小猫起步模板 |
 
 ![贪吃蛇在 Scratch 3.32.1 中的游戏结束界面](examples/snake_gameover.png)

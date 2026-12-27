@@ -31,6 +31,23 @@ sb3 validate project.sb3 --strict --json
 ```
 Checks ZIP integrity, entry ordering, root schema, block graph (bidirectional `next`/`parent`, cycles, `topLevel`), input types (`SUBSTACK`/`CONDITION`), shadow menus, cross-references (vars/lists/broadcasts/procedures), extensions, asset MD5s, forbidden `assetUrl`, and monitors. With `--strict`, warnings also return exit code `1`.
 
+### `lint`
+```bash
+sb3 lint project.sb3
+sb3 lint project.sb3 --strict --json
+sb3 lint project.sb3 --only dead-broadcast,warp-blocking-block
+sb3 lint project.sb3 --ignore score-without-floor
+```
+Runs 12 pure-Python static gameplay/logic rules: `dead-broadcast`, `untriggered-broadcast`, `unused-sound`, `unused-variable`, `empty-c-block`, `broadcast-before-state`, `touching-while-hidden`, `gameover-visible-sprites`, `warp-blocking-block`, `unbounded-warp-loop`, `continuous-key-in-forever`, `score-without-floor`. With `--strict`, warnings and infos also return exit code `1`.
+
+### `playtest`
+```bash
+sb3 playtest --setup                                 # One-time install of optional Node runtime
+sb3 playtest game.sb3 --seconds 5 --screenshots out/ # Default 30fps headless smoke test
+sb3 playtest game.sb3 --scenario scenario.json --json
+```
+Runs the `.sb3` headlessly inside official `scratch-vm@5.0.300` with a 2D software renderer (`@resvg/resvg-js` + `@napi-rs/canvas`), stub audio engine, and virtual 30fps clock. Scenario JSON supports actions: `green_flag`, `wait`, `key_down`, `key_up`, `key_tap`, `mouse_move`, `mouse_down`, `mouse_up`, `click`, `click_sprite`, `screenshot`, and `assert` (`var`+`op`+`value`, `backdrop`, `visible_sprites`, `sprite_hidden`, `sprite_visible`, `min_clones`, `sound_played`).
+
 ### `fix`
 ```bash
 sb3 fix broken.sb3 -o fixed.sb3 --layout

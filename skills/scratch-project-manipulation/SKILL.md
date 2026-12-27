@@ -21,6 +21,8 @@ Use `sb3 <cmd>` (or `python sb3.py <cmd>` / `python -m sb3kit <cmd>`) and `from 
 | Reuse costumes/sounds from local `.sb3` files | `sb3 assets search ./folder parrot` + `proj.copy_costume_from(...)` / `copy_sound_from(...)` |
 | Generate procedural SVG/WAV assets | `target.add_costume_preset(...)`, `target.add_backdrop_preset(...)`, `target.add_sound_preset(...)` |
 | Validate `.sb3` integrity | `sb3 validate file.sb3 --strict` |
+| Static gameplay/logic lint (12 rules) | `sb3 lint file.sb3 --strict` |
+| Headless `scratch-vm` playtest + PNG shots | `sb3 playtest file.sb3 --seconds 5 --screenshots out/` (first run `sb3 playtest --setup`) |
 | Auto-repair a broken `.sb3` | `sb3 fix broken.sb3 -o fixed.sb3 --layout` |
 | Tidy messy script positions | `sb3 layout in.sb3 -o out.sb3` |
 
@@ -29,7 +31,8 @@ Use `sb3 <cmd>` (or `python sb3.py <cmd>` / `python -m sb3kit <cmd>`) and `from 
 1. **Understand** (existing files): `sb3 inspect target.sb3` then `sb3 decompile target.sb3 --ids`. Copy existing `.sb3` files to a working path before editing; only modify originals in-place when explicitly asked.
 2. **Build or Patch**: Use a template, declarative JSON spec, or `ScratchProject` + `B.*` DSL. Prefer presets or local asset reuse over raw inline SVG unless custom art is needed.
 3. **Verify**:
-   - **New / template / JSON spec builds**: run `sb3 validate out.sb3 --strict` (expect exit code `0`, `errors=0`, `warnings=0`).
+   - **New / template / JSON spec builds**: run `sb3 validate out.sb3 --strict` and `sb3 lint out.sb3 --strict` (expect exit code `0`, `errors=0`, `warnings=0`).
+   - **Runtime playtest (when optional VM runtime is installed)**: run `sb3 playtest out.sb3 --seconds 5 --screenshots shots/` (or pass `--scenario play.json`) and inspect screenshots/assertions.
    - **Patched existing `.sb3` files**: run `sb3 validate` before and after to confirm zero *new* errors or warnings (some community files contain pre-existing warnings).
    - Always `decompile` (and `diff` when patching) to audit the compiled logic.
 4. **Fix** (if errors appear): Inspect the reported error line, patch the spec/script, or run `sb3 fix`.
